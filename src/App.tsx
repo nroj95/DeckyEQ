@@ -10,7 +10,7 @@ import { bandHz, pairs, setFiveBands, shown, useFiveBands, withBand, withPairGai
 import { cloneEQ, db, formatHz, limits, Output } from "./types";
 import { boostNote, FileUI, GainSlider, iconPaths, nameError, NameModal, Page,
   phases, POLL_MS, presetOptions, Redraw, Run, Section, styles, titles, Toggle } from "./shared";
-import { ActionButton, colors, confirmAction, detailsRows, infoRow, PageHeader, PageShell, SectionLink, staleNote, statusPlaceholder } from "./ui";
+import { ActionButton, colors, confirmAction, detailsRows, infoRow, longNoticeStore, PageHeader, PageShell, SectionLink, staleNote, statusPlaceholder } from "./ui";
 
 const FORGET = "Its own sound settings are deleted. The game uses your everyday sound again.";
 
@@ -243,6 +243,8 @@ export function App({ controller, files, updates, visible = true, toast }: {
     else if (toggle) setResets(counts => ({ ...counts, [toggle]: counts[toggle] + 1 }));
   };
   const snapshot = view.snapshot;
+  // A toast too long for its one line was shortened: its full text shows here for a while.
+  const longNotice = useSyncExternalStore(longNoticeStore.subscribe, longNoticeStore.get);
   const locked = view.busy || !view.connected || picking;
   useEffect(() => {
     if (!visible) return;
@@ -332,6 +334,8 @@ export function App({ controller, files, updates, visible = true, toast }: {
   };
 
   const messages = <>
+    {longNotice && longNotice.text !== view.error &&
+      <div className="deq-note" role="status">{longNotice.text}</div>}
     {view.error && <div className="deq-note deq-error" role="alert">{view.error}</div>}
     {audio.error && audio.error !== view.error && <div className="deq-note deq-error" role="alert">{audio.error}</div>}
     {snapshot.warning && <div className="deq-note deq-error" role="alert">{snapshot.warning}</div>}

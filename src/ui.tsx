@@ -129,10 +129,54 @@ export const confirmAction = (title: string, description: ReactNode, ok: string,
   show(<ConfirmModal strTitle={title} strDescription={description} strOKButtonText={ok} strCancelButtonText="Cancel"
     bDestructiveWarning={destructive} onOK={onOK} onCancel={onCancel} />);
 
-/** A toast titled with the module ("Fan Control", "DeckyEQ"); longer than one sentence stays 5 s. Never throws. */
+// Steam shows a toast's body on ONE line, 276 px of 12px Motiva Sans (about 45–50 characters), and cuts the rest
+// with "…"; it can't wrap (a second line is clipped). Measured on SteamOS 3.9.5, 2026-12-06.
+const TOAST_WIDTH = 276;
+const TOAST_FONT = '400 12px "Motiva Sans", Helvetica, sans-serif';
+let ruler: CanvasRenderingContext2D | null | undefined;
+const width = (text: string) => {
+  if (ruler === undefined) ruler = typeof document === "undefined" ? null : document.createElement("canvas").getContext("2d");
+  if (!ruler) return text.length * 5.6;  // No canvas (tests): an average character of that font.
+  ruler.font = TOAST_FONT;
+  return ruler.measureText(text).width;
+};
+export const toastFits = (text: string) => width(text) <= TOAST_WIDTH;
+
+/** What a toast can show of `text`: all of it, its first sentence (if it says enough), or whole words + "…". */
+export const toastText = (text: string): string => {
+  const whole = text.trim();
+  if (toastFits(whole)) return whole;
+  const sentence = /^.*?[.!?](?=\s)/.exec(whole)?.[0];
+  if (sentence && sentence.length >= 25 && toastFits(sentence)) return sentence;  // "Selected." alone says too little
+  let short = "";
+  for (const word of whole.split(/\s+/)) {
+    const next = short ? `${short} ${word}` : word;
+    if (!toastFits(`${next}…`)) break;
+    short = next;
+  }
+  return `${short.replace(/[,;:.]$/, "")}…`;
+};
+
+/** The full text of the last toast that had to be shortened, shown in the panel for a while (see useLongNotice). */
+const LONG_NOTICE_MS = 120_000;
+let longNotice: { title: string; text: string; at: number } | null = null;
+const longListeners = new Set<() => void>();
+const setLongNotice = (notice: typeof longNotice) => { longNotice = notice; longListeners.forEach(listener => listener()); };
+export const longNoticeStore = {
+  subscribe: (listener: () => void) => { longListeners.add(listener); return () => { longListeners.delete(listener); }; },
+  get: () => (longNotice && Date.now() - longNotice.at < LONG_NOTICE_MS ? longNotice : null),
+  clear: () => setLongNotice(null),
+};
+
+/**
+ * A toast titled with the module ("Fan Control", "DeckyEQ"); longer than one sentence stays 5 s. Never throws.
+ * Text too long for the toast's one line is shortened there and kept whole for the panel (longNoticeStore).
+ */
 export const notify = (title: string, body: string) => {
   try {
-    toaster.toast({ title, body, ...(/[.!?…]\s+\S/.test(body.trim()) ? { duration: 5000 } : {}) });
+    const shown = toastText(body);
+    if (shown !== body.trim()) setLongNotice({ title, text: body.trim(), at: Date.now() });
+    toaster.toast({ title, body: shown, ...(/[.!?…]\s+\S/.test(body.trim()) || shown !== body.trim() ? { duration: 5000 } : {}) });
   } catch {
     console.error(`[${title}] toast failed`);  // Not the text: it may hold a path.
   }
